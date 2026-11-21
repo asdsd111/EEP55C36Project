@@ -88,3 +88,14 @@ cap-saturating budget, and g_hat allocations re-evaluated under g_true.
   the pilot-averaged estimate is biased upward and the plan is optimistic. Both methods are
   equally affected, because they produce identical allocations.
 - Fixed figure bugs: runtime line drawn out of N order; legend over bars.
+
+## 2026-11-21 — Simplified the project
+
+The first version had too much in it for me to explain in the interview, so I cut it down.
+- Merged the two test files into `tests/test_allocation.py`.
+- Heap code is now two short functions (`make_heap`, `greedy_heap`) plus the ablation.
+- Dropped the flat and saturate stress settings from the experiments (the all-ties check is
+  still a test). N=4096 is now just part of the main loop as the "large" stress case.
+- Speed-up CI is now the plain mean of per-channel speed-ups (was log-based).
+- `run_experiments.py` went from ~450 to ~170 lines; three figures instead of four.
+Re-ran everything: same conclusions (identical allocations, ~8–20× faster, g_hat plans over budget).

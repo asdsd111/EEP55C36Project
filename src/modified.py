@@ -1,119 +1,66 @@
-"""Modification: priority-queue (binary min-heap) selection for bit loading.
+"""Modified method: use a heap (priority queue) to find the cheapest bit.
 
-WHAT CHANGES. Only the step "find the tone with the cheapest next
-increment". The baseline (``src/baseline.py``) rescans all N tones for every
-bit, O(N) per bit. Here the candidate increments live in a binary min-heap
-of ``(marginal_cost, tone_index)`` pairs:
+The baseline scans ALL tones every time it adds one bit.
+Here we keep (cost, tone) pairs in a heap, so the cheapest one is always
+at heap[0]. Taking it out and putting the new cost back is O(log N)
+instead of O(N).
 
-* setup: build the list of N pairs and ``heapify`` it, O(N);
-* per bit: pop the minimum, O(log N); if the tone is still below the cap,
-  push its doubled cost back, O(log N).
+Everything else (costs, budget, stopping rule) is the same as the baseline.
+Ties: Python compares tuples by cost first, then by tone index, so equal
+costs pick the smallest index -- the same rule as np.argmin in the baseline.
 
-Total O(N + B log N) instead of O(B N) for B allocated bits. The objective,
-the energy model, the stopping rule and the arithmetic of every cost and of
-the remaining budget are unchanged.
-
-TIE RULE. Python compares tuples lexicographically, so equal costs are
-ordered by the smaller tone index. That reproduces ``np.argmin``'s
-first-index rule, so the allocation is expected to be *identical* to the
-baseline's (tested in ``tests/test_modified.py``), not merely equally good.
-
-ATTRIBUTION. Using a priority queue for the "repeatedly extract the minimum"
-step is the standard textbook technique (binary heap: J. W. J. Williams,
-"Algorithm 232: Heapsort", CACM 7(6), 1964; Cormen et al., *Introduction to
-Algorithms*, ch. 6). Its use for greedy bit loading is suggested in the track
-brief. Implemented here with Python's standard-library ``heapq``.
-
-ABLATION. ``greedy_python_scan`` is the same Python loop with the heap
-switched off (a linear minimum search instead), so heap-vs-scan can be
-separated from NumPy-vs-Python interpreter effects.
+Uses Python's built-in heapq module.
 """
 import heapq
 
 import numpy as np
 
 
-def build_heap(g, gap):
-    """Setup step: heap of first-bit costs.
-
-    Parameters
-    ----------
-    g : array_like, shape (N,), float > 0
-    gap : float >= 1
-
-    Returns
-    -------
-    heap : list of (float, int)
-        Valid binary min-heap of ``(gap / g[i], i)``.
-    """
-    cost = (gap / np.asarray(g, dtype=float)).tolist()   # same doubles as baseline
-    heap = list(zip(cost, range(len(cost))))
+def make_heap(g, gap):
+    """Setup: a heap of (cost of first bit, tone index) for every tone."""
+    cost = gap / np.asarray(g, dtype=float)
+    heap = [(c, i) for i, c in enumerate(cost.tolist())]
     heapq.heapify(heap)
     return heap
 
 
-def allocate_from_heap(heap, N, energy_budget, bmax):
-    """Allocation step: greedy loop driven by a prepared heap.
-
-    The ``heap`` list is consumed (modified in place).
-
-    Returns
-    -------
-    bits : ndarray, shape (N,), int
-    energy_used : float
-    """
-    bits = [0] * N
+def greedy_heap(g, gap, energy_budget, bmax):
+    """Same inputs and outputs as baseline.greedy_scan, but uses a heap."""
+    heap = make_heap(g, gap)
+    bits = [0] * len(heap)
     remaining = float(energy_budget)
-    if bmax <= 0:
-        return np.zeros(N, dtype=int), 0.0
-    heappop, heappush = heapq.heappop, heapq.heappush
 
-    while heap:
-        c, i = heap[0]                 # cheapest increment (first index on ties)
-        if c > remaining:
+    while heap and bmax > 0:
+        c, i = heap[0]                  # cheapest next bit
+        if c > remaining:               # can't afford it -> stop
             break
-        heappop(heap)
+        heapq.heappop(heap)
         remaining -= c
         bits[i] += 1
-        if bits[i] < bmax:             # capped tones leave the queue
-            heappush(heap, (c * 2.0, i))
+        if bits[i] < bmax:              # tone not full: add its next (doubled) cost
+            heapq.heappush(heap, (c * 2.0, i))
 
-    return np.array(bits, dtype=int), float(energy_budget) - remaining
-
-
-def greedy_heap(g, gap, energy_budget, bmax):
-    """Modified allocator: setup + heap-driven allocation.
-
-    Same inputs and outputs as ``src.baseline.greedy_scan``. ``g`` is not
-    modified.
-    """
-    heap = build_heap(g, gap)
-    return allocate_from_heap(heap, len(heap), energy_budget, bmax)
+    return np.array(bits), float(energy_budget) - remaining
 
 
 def greedy_python_scan(g, gap, energy_budget, bmax):
-    """ABLATION: the heap loop with the heap switched off.
+    """ABLATION: same Python loop as greedy_heap, but the heap is switched off.
 
-    Identical Python-level loop and arithmetic as ``allocate_from_heap``, but
-    the next increment is found by a linear search over a Python list
-    (``min`` then ``list.index``, which returns the first minimum). Capped
-    tones get cost ``inf``. O(N) per bit.
+    The cheapest bit is found by checking every tone (min + index), like the
+    baseline, but in plain Python. Comparing this with greedy_heap shows the
+    effect of the heap alone, without the NumPy-vs-Python difference.
     """
     cost = (gap / np.asarray(g, dtype=float)).tolist()
-    N = len(cost)
-    bits = [0] * N
+    bits = [0] * len(cost)
     remaining = float(energy_budget)
-    inf = float("inf")
-    if bmax <= 0:
-        return np.zeros(N, dtype=int), 0.0
 
-    while True:
+    while bmax > 0:
         c = min(cost)
-        if c > remaining:              # also stops when every tone is capped
+        if c > remaining:
             break
-        i = cost.index(c)              # first index breaks ties
+        i = cost.index(c)               # first (smallest) index on ties
         remaining -= c
         bits[i] += 1
-        cost[i] = c * 2.0 if bits[i] < bmax else inf
+        cost[i] = c * 2.0 if bits[i] < bmax else float("inf")   # inf = full
 
-    return np.array(bits, dtype=int), float(energy_budget) - remaining
+    return np.array(bits), float(energy_budget) - remaining
