@@ -1,0 +1,185 @@
+% EEP55C36 final project report -- Track D (discrete bit loading)
+% Compile with pdflatex (e.g. on Overleaf; upload this file and the four
+% PNGs from ../results/final/ keeping the relative path, or edit \graphicspath).
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,hyperref,caption,subcaption}
+\graphicspath{{../results/final/}}
+\captionsetup{font=small}
+\setlength{\parskip}{3pt}\setlength{\parindent}{0pt}
+
+\title{\vspace{-1.2cm}Discrete Bit Loading: Linear Scan vs.\ Priority Queue\\
+\large EEP55C36 Final Project --- Track D (Campello, 1999)}
+\author{AUTHOR NAME \quad (student no.\ XXXXXXX)}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+\section{Problem and paper}
+Discrete multitone (DMT) modulation splits a channel into $N$ narrow
+sub-channels (tones). Because tones differ in gain and noise, a transmitter
+should give more bits to good tones and fewer to bad ones. This is called
+\emph{bit loading}. Campello~\cite{campello} gives a practical discrete
+loading framework. I reproduce only its \emph{marginal-energy greedy core},
+as scoped by the track guide. The paper's efficientizing/tightening steps,
+accelerations and full DMT system are out of scope. All data are synthetic.
+
+\section{Mathematics and implementation}
+For tone $i\in\{0,\dots,N-1\}$, $y_i=h_ix_i+n_i$ with noise variance
+$\sigma_i^2$. The channel-to-noise ratio per unit energy is
+$g_i=|h_i|^2/\sigma_i^2$. With the SNR-gap approximation (gap $\Gamma\ge1$,
+linear), carrying $b_i$ bits needs energy
+$e_i(b_i)=\tfrac{\Gamma}{g_i}(2^{b_i}-1)$. The problem is
+\begin{equation}
+\max_{\mathbf b}\sum_i b_i\quad\text{s.t.}\quad\sum_i e_i(b_i)\le E_{\max},\quad b_i\in\{0,1,\dots,b_{\max}\}.
+\end{equation}
+The marginal cost of one more bit is
+$\Delta_i(b_i)=e_i(b_i+1)-e_i(b_i)=\tfrac{\Gamma}{g_i}2^{b_i}$, which
+doubles with each bit. The \textbf{greedy rule} starts at $\mathbf b=\mathbf 0$
+and repeatedly buys the cheapest affordable increment among uncapped tones,
+with ties going to the lowest index. It stops when the cheapest increment
+exceeds the remaining budget. Each tone's costs increase, so a later bit is
+never bought before its cheaper predecessors. The greedy set is therefore the
+cheapest for every total bit count, which makes it optimal for this separable
+model. The \textbf{baseline} (\texttt{src/baseline.py}) finds the minimum
+with \texttt{np.argmin} over all $N$ tones. That is $O(N)$ per bit and
+$O(BN)$ in total for $B$ bits.
+
+\textbf{Verification} (\texttt{python -m pytest -q}, 132 checks). The checks
+include a hand case ($g=[1,1]$, $\Gamma=1$, $E_{\max}=4\Rightarrow[2,1]$,
+energy~4), zero budget, zero cap and cap saturation. Brute-force enumeration
+of all $5^4$ capped allocations on 25 random problems confirms maximum total
+bits at minimum energy. Further checks cover shapes, finiteness, feasibility
+and that the input is not mutated. While building the tests I found that the
+guide's own example ($E_{\max}=3\Rightarrow[2,1]$, energy 3) is inconsistent,
+because $e(2)+e(1)=4>3$. The correct result is $[1,1]$ with energy~2, and
+both cases are tested. These checks verify the code against the
+\emph{model}, not the model against a real modem.
+
+\section{The change: priority-queue selection}
+Only one step changes: \emph{how the next cheapest increment is found}
+(\texttt{src/modified.py}). Candidate increments are stored in a binary
+min-heap~\cite{williams,clrs} of pairs $(\Delta_i,i)$. Setup heapifies $N$
+pairs, which is $O(N)$. Each bit then pops the minimum and, if the tone is
+still below $b_{\max}$, pushes back $(2\Delta_i,i)$. That is $O(\log N)$ per
+bit and $O(N+B\log N)$ in total. Python compares tuples by cost first, then
+by index, which reproduces the first-index tie rule. All costs and budget
+updates use the same float64 operations ($\Gamma/g$, $\times2$, subtraction).
+The allocation should therefore be \emph{identical}, not just equally good.
+The objective, stopping rule and energy model are unchanged.
+
+\textbf{Hypothesis.} The heap is faster for large $N$ and many bits. It
+\emph{might lose} at small $N$, because the baseline scan is vectorised C
+(NumPy) while the heap loop runs in the Python interpreter. To separate
+these effects, an \textbf{ablation} (\texttt{greedy\_python\_scan}) runs the
+same Python loop with the heap switched off and a linear search in its
+place. The extra cost of the change is $O(N)$ heap storage and setup.
+
+\section{Experiments}
+\textbf{Data.} I use the guide generator: an 8-tap exponentially decaying
+multipath channel, FFT to $N$ tones, $\sigma^2=0.1$. $g_{\text{true}}$ is
+exact. $g_{\text{hat}}$ is estimated from 20 noisy unit pilots and 20
+noise-only samples per tone. Both methods always receive the same $g$.
+\textbf{Splits.} Development seeds 0--19 were used for debugging and for
+choosing problem sizes. Independent test seeds were 1000--1019 ($N{=}64$),
+1100--1119 (256), 1200--1219 (1024), 2000--2019 ($N{=}4096$ stress) and
+2100--2119 (saturating stress). \textbf{Frozen settings:}
+$\Gamma=9.8$\,dB (an assumed uncoded-QAM gap), $E_{\max}=10N$,
+$b_{\max}=12$. Nothing is trained or tuned on test data. \textbf{Stress
+cases:} $N=4096$; an all-equal (flat) channel in which every selection is a
+tie (20 levels of $g$); and $E_{\max}=10^6N$, so every tone saturates and
+$B=12N$. \textbf{Primary metric} (declared in advance): wall-clock time of
+one full allocation, where smaller is better. The heap's time includes
+setup, which is also reported separately. \textbf{Timing:}
+\texttt{time.perf\_counter}, one warm-up, then 7 repeats in rotating method
+order, taking the median per case. Hardware: Apple M5 Pro, macOS 26.4,
+Python 3.12.14, NumPy 2.5.5. \textbf{Uncertainty:} for each channel draw
+$q$ I compute the speed-up $t_{\text{scan}}/t_{\text{heap}}$, average its
+log over the 20 independent draws, and map a Student-$t$ 95\% CI back. Tones
+are not treated as independent samples.
+
+\section{Results and interpretation}
+\begin{table}[h]\centering\small
+\begin{tabular}{lrccc}
+\toprule
+Setting & $N$ & heap vs.\ scan & heap vs.\ ablation & ablation vs.\ scan\\
+\midrule
+main, $g_{\text{true}}$ & 64   & 8.99 [8.82, 9.16]   & 2.51 [2.44, 2.59] & 3.58 [3.47, 3.69]\\
+main, $g_{\text{true}}$ & 256  & 8.76 [8.65, 8.88]   & 7.01 [6.75, 7.27] & 1.25 [1.21, 1.29]\\
+main, $g_{\text{true}}$ & 1024 & 11.00 [10.83, 11.19] & 22.6 [21.8, 23.4] & 0.49 [0.48, 0.50]\\
+large (stress)          & 4096 & 20.6 [20.3, 20.9]   & 80.1 [77.8, 82.5] & 0.26 [0.25, 0.26]\\
+flat, all ties (stress) & 1024 & 10.9 [10.9, 11.0]   & 22.8 [22.7, 22.9] & 0.48 [0.48, 0.48]\\
+saturate (stress)       & 1024 & 11.8 [11.7, 11.8]   & 26.1 [26.0, 26.3] & 0.45 [0.45, 0.45]\\
+\bottomrule
+\end{tabular}
+\caption{Paired speed-up (geometric mean over 20 channel draws, 95\% CI;
+$>1$ means the first method is faster). Results with $g_{\text{hat}}$ are
+within 3\% of those with $g_{\text{true}}$ (see \texttt{summary.csv}).}
+\end{table}
+\vspace{-0.3cm}
+\textbf{Quality.} The heap and the ablation matched the baseline exactly in
+all 180 test cases, including the all-ties channel. Bits and energy are
+therefore identical, and no allocation exceeded its budget. The speed-up is
+a pure computational gain at the same optimal allocation.
+\textbf{Speed.} The heap was faster in every setting: about $9\times$ at
+$N\le256$, $11\times$ at 1024 and $21\times$ at 4096. Setup took 3--11\% of
+the heap's total time (Fig.~\ref{fig:main}).
+\textbf{Ablation.} The data-structure effect alone grows with $N$, from
+$2.5\times$ at $N{=}64$ to $80\times$ at 4096, consistent with $O(N)$ versus
+$O(\log N)$. At $N{=}64$, however, a plain Python scan already beats the
+NumPy baseline by $3.6\times$. Most of the small-$N$ gain therefore comes
+from avoiding NumPy's per-call overhead, not from the heap. This partly
+confirms and partly refutes my hypothesis: the heap never lost, but its
+advantage at small $N$ is mostly an implementation effect.
+\textbf{Stress/failure.} Allocations computed from $g_{\text{hat}}$ and
+re-costed with $g_{\text{true}}$ needed 0.2--19\% \emph{more} energy than the
+budget in all 60 cases (median 7--10\%, Fig.~\ref{fig:stress}). The
+pilot-averaged estimate is biased upward, since
+$\mathbb E|\hat h|^2=|h|^2+\sigma^2/P$, so the plan is optimistic. Both
+methods produce the same plan, so a faster allocator cannot fix a
+model or calibration error. This failure lies in the information, not the
+algorithm.
+
+\begin{figure}[h]\centering
+\begin{subfigure}{0.49\linewidth}\includegraphics[width=\linewidth]{fig_runtime_vs_tones.png}\end{subfigure}
+\begin{subfigure}{0.49\linewidth}\includegraphics[width=\linewidth]{fig_speedup_ci.png}\end{subfigure}
+\vspace{-0.2cm}
+\caption{Left: runtime per allocation vs.\ $N$ (dots are cases, lines are
+medians). Right: paired speed-ups with 95\% CIs.}\label{fig:main}
+\end{figure}
+\begin{figure}[h]\centering
+\begin{subfigure}{0.49\linewidth}\includegraphics[width=\linewidth]{fig_example_allocation.png}\end{subfigure}
+\begin{subfigure}{0.45\linewidth}\includegraphics[width=\linewidth]{fig_calibration_stress.png}\end{subfigure}
+\vspace{-0.2cm}
+\caption{Left: representative example ($N{=}64$, test seed 1000); both
+methods give the same 197 bits. Right: stress case, true energy needed by
+plans computed from estimated $g$.}\label{fig:stress}
+\end{figure}
+
+\textbf{Limitations.} Runtimes are CPython timings on one machine; the
+ratios would differ in compiled code. The gap model with a fixed $\Gamma$
+does not guarantee any error rate, and no modulation simulation was run.
+Tones are independent and channels are static. Only the greedy core of the
+paper is reproduced.
+
+\section{Reproduction}
+Repository: \url{https://github.com/asdsd111/EEP55C36Project}, tag
+\texttt{v1.0-submission}, commit \texttt{HASH-TO-FILL}.
+Commands: \texttt{pip install -r requirements.txt};
+\texttt{python -m pytest -q};
+\texttt{python run\_experiments.py --config configs/smoke.json} (about 10\,s);
+\texttt{python run\_experiments.py --config configs/final.json} (about 70\,s).
+The final command regenerates every table value and figure in this report
+in \texttt{results/final/}.
+\textbf{Assistance:} AUTHOR TO COMPLETE --- e.g.\ ``An AI coding assistant
+(Anthropic Claude) helped draft code, tests and documentation; I reviewed,
+ran and can explain all of it.''
+
+\begin{thebibliography}{9}\small
+\bibitem{campello} J.~Campello, ``Practical bit loading for DMT,'' \emph{Proc.\ IEEE ICC}, vol.~2, pp.~801--805, 1999. doi:10.1109/ICC.1999.765384.
+\bibitem{williams} J.~W.~J.~Williams, ``Algorithm 232: Heapsort,'' \emph{Commun.\ ACM}, 7(6):347--348, 1964.
+\bibitem{clrs} T.~H.~Cormen, C.~E.~Leiserson, R.~L.~Rivest, C.~Stein, \emph{Introduction to Algorithms}, 3rd ed., MIT Press, 2009, ch.~6.
+\end{thebibliography}
+\end{document}
