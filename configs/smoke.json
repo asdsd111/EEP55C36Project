@@ -1,0 +1,27 @@
+{
+  "name": "smoke",
+  "description": "Quick installation check (a few seconds). Not the scientific evaluation.",
+  "outdir": "results/smoke",
+  "gap_db": 9.8,
+  "rho": 10.0,
+  "bmax": 12,
+  "taps": 8,
+  "noise_var": 0.1,
+  "pilots": 20,
+  "tone_counts": [64, 256],
+  "seed_start": {"64": 0, "256": 100},
+  "n_cases": 3,
+  "info": ["true", "hat"],
+  "warmup": 1,
+  "repeats": 2,
+  "stress": {
+    "large_tones": 1024,
+    "large_seed_start": 200,
+    "flat_tones": 256,
+    "flat_value": 10.0,
+    "saturate_rho": 1e6,
+    "saturate_tones": 256,
+    "saturate_seed_start": 300,
+    "n_cases": 3
+  }
+}

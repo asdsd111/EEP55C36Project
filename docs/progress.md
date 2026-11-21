@@ -71,3 +71,20 @@ effect alone).
 ρ = 10, b_max = 12, 20 independent test channels per N, both g_true and g_hat,
 7 timed repeats after 1 warm-up, median per case. Stress: N = 4096, all-ties flat channel,
 cap-saturating budget, and g_hat allocations re-evaluated under g_true.
+
+## 2026-11-21 — Experiments
+
+- `run_experiments.py` + `configs/{smoke,final}.json`. Outputs: `cases.csv` (one row per
+  case × method), `summary.csv` (paired speed-ups, 95% t-CI on log ratios over channel draws),
+  `environment.json`, four figures generated from the CSV only.
+- Final run: 66 s on Apple M5 Pro. 100% exact allocation agreement in every setting, zero
+  budget violation under the information each method was given.
+- Heap vs NumPy scan: ≈9× (N=64, 256), ≈11× (N=1024), ≈21× (N=4096). Ablation: heap vs
+  Python scan ≈2.5×, 7×, 22×, 80× — the data-structure effect grows with N as predicted;
+  at N=64 most of the 9× comes from avoiding per-iteration NumPy call overhead, not from
+  O(log N) vs O(N). Heap setup is < 2% of heap total.
+- **Failure / stress finding (model, not algorithm):** every plan computed from g_hat needed
+  2–19% *more* true energy than the budget (median ≈ 7–10%). Cause: E|ĥ|² = |h|² + σ²/P, so
+  the pilot-averaged estimate is biased upward and the plan is optimistic. Both methods are
+  equally affected, because they produce identical allocations.
+- Fixed figure bugs: runtime line drawn out of N order; legend over bars.
