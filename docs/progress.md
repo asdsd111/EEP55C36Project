@@ -49,3 +49,25 @@ energy 3. That is inconsistent: e(2)+e(1) = 3+1 = 4 > 3. The greedy result for E
 E_max=4. Both the corrected case and the E_max=4 case are now tests.
 
 **Next.** Heap modification behind its own module; agreement tests against the baseline.
+
+## 2026-11-21 — Heap modification
+
+- `src/modified.py`: `build_heap` (setup, O(N)), `allocate_from_heap` (O(log N) per bit),
+  `greedy_heap` (both), and the ablation `greedy_python_scan` (same Python loop, heap off).
+- Ties: `(cost, index)` tuples reproduce the first-index rule. Costs are computed with the same
+  float64 operations as the baseline (gap/g, ×2.0, remaining −= cost), so agreement is expected
+  to be bit-exact, not approximate. Tested: 132 checks pass.
+- Capped tones are not pushed back, so the heap shrinks; empty heap = everyone capped.
+
+**Development timing (seed 1, Γ=4, ρ=10, cap 12; not the final test).**
+Heap ≈ 8.6×, 9×, 11×, 21× faster than the NumPy scan at N = 64, 256, 1024, 4096.
+Python-scan ablation is *faster* than the NumPy scan at N=64 (per-call NumPy overhead) but
+much slower at N=4096 — so part of the small-N gain is interpreter/overhead, not the heap.
+Decision: report heap vs baseline (the assessed change) *and* heap vs ablation (data-structure
+effect alone).
+
+**Frozen benchmark choices (before final timing).** N ∈ {64, 256, 1024}, Γ = 9.8 dB
+(uncoded QAM, symbol-error rate ≈ 1e-7 — an assumption, not a guarantee), E_max = ρN with
+ρ = 10, b_max = 12, 20 independent test channels per N, both g_true and g_hat,
+7 timed repeats after 1 warm-up, median per case. Stress: N = 4096, all-ties flat channel,
+cap-saturating budget, and g_hat allocations re-evaluated under g_true.
