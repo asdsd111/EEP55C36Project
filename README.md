@@ -71,7 +71,7 @@ python -m pip install -r requirements.txt
 
 | Command | Time (M5 Pro) | What you get |
 |---|---|---|
-| `python -m pytest -q` | ~1 s | `132 passed` |
+| `python -m pytest -q` | 1–10 s (first run slower) | `132 passed` |
 | `python run_experiments.py --config configs/smoke.json` | ~10 s | `results/smoke/` (git-ignored), table printed |
 | `python run_experiments.py --config configs/final.json` | ~70 s | overwrites `results/final/` |
 | `python run_experiments.py --config configs/final.json --plots-only` | ~3 s | rebuilds summary and figures from saved `cases.csv` |
