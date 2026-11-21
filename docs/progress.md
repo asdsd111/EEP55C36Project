@@ -33,3 +33,19 @@ scan.
 
 **Next steps.** Data generator → baseline + checks → heap modification → experiments →
 README / report.
+
+## 2026-11-21 — Baseline and verification
+
+- `src/data.py`: guide generator (`make_loading_case`) plus an all-ties stress case.
+- `src/baseline.py`: `greedy_scan`, the guide's NumPy scan, unchanged.
+- `src/metrics.py`: allocation energy, budget violation, brute-force enumeration, t-based CI.
+- `tests/test_baseline.py`: hand example, zero budget, zero cap, cap saturation,
+  25 random brute-force optimality checks (4 tones, cap 4), shapes/finite, no input mutation,
+  generator reproducibility.
+
+**Problem found.** The guide's sanity check says g=[1,1], Γ=1, E_max=3 gives [2,1] using
+energy 3. That is inconsistent: e(2)+e(1) = 3+1 = 4 > 3. The greedy result for E_max=3 is
+[1,1] (energy 2; the third increment costs 2 > remaining 1). [2,1] is produced with
+E_max=4. Both the corrected case and the E_max=4 case are now tests.
+
+**Next.** Heap modification behind its own module; agreement tests against the baseline.
