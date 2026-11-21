@@ -1,0 +1,5 @@
+# Tested with Python 3.12.14 on macOS 26.4 (Apple M5 Pro)
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+pytest==9.2.0

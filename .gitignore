@@ -1,0 +1,25 @@
+# Python environment and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Editor / OS / tool files
+.DS_Store
+.vscode/
+.idea/
+.claude/
+
+# Course material and papers: do not redistribute
+*.pdf
+!report/report.pdf
+
+# Smoke-run outputs are regenerated on demand
+results/smoke/
+
+# LaTeX build artefacts
+report/*.aux
+report/*.log
+report/*.out
+report/*.synctex.gz
