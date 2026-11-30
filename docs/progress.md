@@ -99,3 +99,13 @@ The first version had too much in it for me to explain in the interview, so I cu
 - Speed-up CI is now the plain mean of per-channel speed-ups (was log-based).
 - `run_experiments.py` went from ~450 to ~170 lines; three figures instead of four.
 Re-ran everything: same conclusions (identical allocations, ~8–20× faster, g_hat plans over budget).
+
+## 2026-11-30 — Report, slides and submission prep
+
+The interview was replaced by a recorded PowerPoint presentation (deadline 2 Dec).
+- Report compiled on Overleaf (`report/report.pdf`, 3 pages including references).
+- Slides in `slides/presentation.pptx`; the voice-over is in the speaker notes and in
+  `docs/interview_script.md` (kept short and simple, about 5 minutes).
+- Added an AI assistance declaration to the README and report, a conda setup option in the
+  README, and the missing docstrings in `run_experiments.py`.
+- Next: record the video, tag `v1.0-submission`, make the repository public, submit.
