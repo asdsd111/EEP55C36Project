@@ -41,6 +41,11 @@ def median_time_ms(func, repeats):
 
 
 def run(cfg):
+    """Run every method on every channel in the config.
+
+    Returns a list of dicts, one per (N, seed, info, method), with bits, energy,
+    agreement with the baseline and runtime in ms.
+    """
     gap = 10 ** (cfg["gap_db"] / 10)              # dB -> linear
     bmax = cfg["bmax"]
     rows = []
@@ -99,6 +104,7 @@ def summarise(rows):
 
 
 def make_figures(rows, cfg, out):
+    """Save the three figures (example, runtime, stress) into folder `out`, using only `rows`."""
     gap = 10 ** (cfg["gap_db"] / 10)
     tones_list = sorted({r["tones"] for r in rows})
 
@@ -159,6 +165,7 @@ def make_figures(rows, cfg, out):
 
 
 def save_csv(path, rows):
+    """Write a list of dicts (all with the same keys) to a CSV file."""
     with open(path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         writer.writeheader()
@@ -166,6 +173,7 @@ def save_csv(path, rows):
 
 
 def main():
+    """Read --config, run the experiment, print the summary table and save CSVs and figures."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
     cfg = json.loads(Path(parser.parse_args().config).read_text())
